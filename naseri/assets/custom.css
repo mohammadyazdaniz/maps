@@ -103,6 +103,26 @@ body {
 	background-color: rgba(255, 255, 255, 0.5);
 }
 
+#satellite-picker {
+  position: absolute;
+  bottom: 12px;
+  left: 125px;
+  z-index: 9999;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+}
+#satellite-picker label { display: block; margin: 0; }
+#satellite-picker select { max-width: 170px; font: inherit; }
+#maptiler-logo { position: absolute; bottom: 120px; left: 10px; z-index: 9999; }
+#maptiler-logo[hidden] { display: none; }
+#maptiler-logo img { width: 90px; }
+@media (max-width: 480px) {
+  #satellite-picker { bottom: 125px; left: 10px; }
+  #maptiler-logo { bottom: 180px; }
+}
+
 #slider{ position: absolute; bottom: 20px; right: 10px; z-index: 999; }
 .leaflet-container {
     font: 12px/1.5 IRANSans, "Helvetica Neue", Arial, Helvetica, sans-serif !important;

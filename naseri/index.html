@@ -31,8 +31,6 @@
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/css/bootstrap.min.css" integrity="sha384-Vkoo8x4CGsO3+Hhxv8T/Q5PaXtkKtu6ug5TOeNV6gBiFeWPGFN9MuhOf23Q9Ifjh" crossorigin="anonymous">
     <link rel="stylesheet" href="../assets/fonts/fontawesome/css/all.css">
     <script src='../assets/leaflet/leaflet.js'></script>
-    <script src="https://cdn.polyfill.io/v2/polyfill.min.js?features=Promise"></script>
-    <script src="../assets/js/leaflet-bing-layer.js"></script>
     <script src="../assets/js/leaflet-side-by-side.js"></script>
     <script src="https://code.jquery.com/jquery-3.4.1.slim.min.js" integrity="sha384-J6qa4849blE2+poT4WnyKhv5vZF5SrPo0iEjwBvKU7imGFAV0wwj1yYfoRSJoZ+n" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.0/dist/umd/popper.min.js" integrity="sha384-Q6E9RHvbIyZFJoft+2mJbHaEWldlvI9IOYy5n3zV9zzTtmI3UksdQRVvoxMfooAo" crossorigin="anonymous"></script>
@@ -51,6 +49,14 @@
     <div id='minimap' class="minimap">
       <div id="minimap-caption">عکس ماهواره‌ای</div>
     </div>
+    <div id="satellite-picker" dir="rtl">
+      <label for="satellite-source">عکس ماهواره‌ای</label>
+      <select id="satellite-source" aria-label="منبع عکس ماهواره‌ای">
+        <option value="esri">Esri World Imagery</option>
+        <option value="maptiler" id="maptiler-option">MapTiler Satellite</option>
+      </select>
+    </div>
+    <a id="maptiler-logo" href="https://www.maptiler.com/" target="_blank" rel="noopener noreferrer" hidden><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>
     <div id="slider" class="slidecontainer">
       <i class="far fa-circle"></i>
       <input class="slider" type="range" min="0" max="1" step="0.1" value="1" oninput="naseriLayer.setOpacity(this.value)">
@@ -60,8 +66,6 @@
 //    var southWest = L.latLng(35.660157, 51.396178);
 //    var northEast = L.latLng(35.701953, 51.448063);
     var mappos = L.Permalink.getMapLocation();
-    var bigmap = 'osmLayer';
-    var minimap = 'bing'
     var map = L.map('map', {
       center: mappos.center,
       zoom: mappos.zoom
@@ -93,40 +97,87 @@
       cacheLocation: true
     }).addTo(map);
     var toggle = false;
-    var BING_KEY = 'AsQzgKkluyFfXdrAPHVQeZkcT4T5jgdoJoeaKxf4h40bQjpolmmXDysMpPf98AhK';
+    // The site owner should set a public MapTiler key restricted to this domain.
+    var MAPTILER_API_KEY = '';
+    document.getElementById('maptiler-option').disabled = !MAPTILER_API_KEY;
+    var satelliteSource = 'esri';
+    var sourcePicker = document.getElementById('satellite-source');
+    var maptilerLogo = document.getElementById('maptiler-logo');
     var osmLayer = L.tileLayer('https://{s}.tile.osm.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://twitter.com/alitayebi">Ali Tayebi<\/a>'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
     var osmMiniLayer = L.tileLayer('https://{s}.tile.osm.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://osm.org/copyright">OpenStreetMap<\/a>'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     });
     var naseriLayer = L.tileLayer('naseriTiles/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://osm.org/copyright">OpenStreetMap<\/a>',
+        attribution: '&copy; <a href="https://twitter.com/alitayebi">Ali Tayebi</a>',
         opacity: 1.0
     }).addTo(map);
 
-    var bingLayer = L.tileLayer.bing(BING_KEY);
-    var bingMiniLayer = L.tileLayer.bing(BING_KEY).addTo(minimap);
+    function makeSatelliteLayer(source) {
+      if (source === 'maptiler') {
+        return L.tileLayer('https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=' + encodeURIComponent(MAPTILER_API_KEY), {
+          maxNativeZoom: 19,
+          maxZoom: 22,
+          attribution: '&copy; <a href="https://www.maptiler.com/copyright/">MapTiler</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        });
+      }
+      return L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 19,
+        maxZoom: 22,
+        attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> — Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+      });
+    }
+    var satelliteLayer = makeSatelliteLayer(satelliteSource);
+    var satelliteMiniLayer = makeSatelliteLayer(satelliteSource).addTo(minimap);
+    function refreshSatelliteAttribution() {
+      maptilerLogo.hidden = satelliteSource !== 'maptiler';
+      // The minimap has no Leaflet attribution control, so credit its source on the main map.
+      map.attributionControl.addAttribution(satelliteLayer.options.attribution);
+    }
+    function setSatelliteSource(source) {
+      if (source === 'maptiler' && !MAPTILER_API_KEY) {
+        sourcePicker.value = satelliteSource;
+        return;
+      }
+      if (toggle) map.removeLayer(satelliteLayer);
+      else minimap.removeLayer(satelliteMiniLayer);
+      map.attributionControl.removeAttribution(satelliteLayer.options.attribution);
+      satelliteSource = source;
+      satelliteLayer = makeSatelliteLayer(source);
+      satelliteMiniLayer = makeSatelliteLayer(source);
+      if (toggle) {
+        map.removeLayer(naseriLayer);
+        satelliteLayer.addTo(map);
+        naseriLayer.addTo(map);
+      } else {
+        satelliteMiniLayer.addTo(minimap);
+      }
+      refreshSatelliteAttribution();
+    }
+    sourcePicker.addEventListener('change', function () {
+      setSatelliteSource(this.value);
+    });
+    refreshSatelliteAttribution();
     var sideBySideControl = L.control.sideBySide(null, naseriLayer).addTo(map);
     $( "#minimap" ).click(function() {
       if(!toggle) {
         map.removeLayer(osmLayer);
         map.removeLayer(naseriLayer);
-        map.addLayer(bingLayer);
+        map.addLayer(satelliteLayer);
         map.addLayer(naseriLayer);
-        minimap.removeLayer(bingMiniLayer);
+        minimap.removeLayer(satelliteMiniLayer);
         minimap.addLayer(osmMiniLayer);
-        console.log('not toggled');
         map.removeControl(sideBySideControl);
         sideBySideControl = L.control.sideBySide(null,naseriLayer).addTo(map);
         $('#minimap-caption').text('نقشه');
       } else {
         map.addLayer(osmLayer);
         map.removeLayer(naseriLayer);
-        map.removeLayer(bingLayer);
+        map.removeLayer(satelliteLayer);
         map.addLayer(naseriLayer);
         minimap.removeLayer(osmMiniLayer);
-        minimap.addLayer(bingMiniLayer);
+        minimap.addLayer(satelliteMiniLayer);
         map.removeControl(sideBySideControl);
         sideBySideControl = L.control.sideBySide(null,naseriLayer).addTo(map);
         $('#minimap-caption').text('عکس ماهواره‌ای');
